@@ -1,0 +1,449 @@
+// KeyVault — modèle de données (PostgreSQL local)
+// Dictionnaire des entités : docs/DATA-MODEL.md
+// Toutes les horodatages sont stockés en UTC.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────────── Énumérations ─────────────────────────────
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum OrgRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum OrgMemberStatus {
+  ACTIVE
+  REMOVED
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
+}
+
+enum ProjectRole {
+  MANAGER
+  DEVELOPER
+  READER
+  OBSERVER
+}
+
+enum ProjectMemberStatus {
+  ACTIVE
+  REMOVED
+}
+
+enum ProtectionLevel {
+  STANDARD
+  PROTECTED
+}
+
+enum SecretClassification {
+  CONFIDENTIAL
+  INTERNAL
+}
+
+enum SecretPermission {
+  READ
+  EXPORT
+}
+
+enum AccessRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+  EXPIRED
+}
+
+enum ApprovalDecisionValue {
+  APPROVED
+  REJECTED
+}
+
+enum GrantScopeType {
+  ENVIRONMENT
+  SELECTED_SECRETS
+}
+
+enum GrantStatus {
+  ACTIVE
+  EXPIRED
+  REVOKED
+}
+
+enum ActivityResult {
+  SUCCESS
+  DENIED
+  FAILURE
+}
+
+enum NotificationType {
+  INVITATION_SENT
+  INVITATION_ACCEPTED
+  ACCESS_REQUEST_SUBMITTED
+  ACCESS_REQUEST_DECIDED
+  ACCESS_GRANTED
+  ACCESS_REVOKED
+  ACCESS_EXPIRED
+}
+
+// ───────────────────────────── Identité ─────────────────────────────
+
+/// Porte l'identité — aucun mot de passe en clair.
+model User {
+  id              String     @id @default(cuid())
+  name            String
+  /// Email normalisé (trim + minuscules) — unique
+  normalizedEmail String     @unique
+  passwordHash    String
+  status          UserStatus @default(ACTIVE)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  sessions                Session[]
+  passwordResetTokens     PasswordResetToken[]
+  ownedOrganizations      Organization[]       @relation("OrgOwner")
+  organizationMemberships OrganizationMember[]
+  invitationsSent         Invitation[]         @relation("InvitationSender")
+  createdProjects         Project[]            @relation("ProjectCreator")
+  projectMemberships      ProjectMember[]
+  secretsCreated          Secret[]             @relation("SecretCreator")
+  secretsUpdated          Secret[]             @relation("SecretUpdater")
+  accessRequests          AccessRequest[]
+  approvalDecisions       ApprovalDecision[]
+  grantsReceived          AccessGrant[]        @relation("GrantRecipient")
+  grantsGranted           AccessGrant[]        @relation("GrantProvider")
+  activityLogs            ActivityLog[]
+  notifications           Notification[]
+}
+
+/// Session liée à un utilisateur, révocable côté serveur.
+/// Seule l'empreinte SHA-256 du jeton est stockée — jamais le jeton brut.
+model Session {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// Jeton de réinitialisation à usage unique — aucun mot de passe dans le lien.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// ───────────────────────────── Collaboration ─────────────────────────────
+
+/// Le propriétaire doit être membre actif ; transfert obligatoire avant départ.
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  ownerId   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner         User                 @relation("OrgOwner", fields: [ownerId], references: [id])
+  members       OrganizationMember[]
+  invitations   Invitation[]
+  projects      Project[]
+  activityLogs  ActivityLog[]
+  notifications Notification[]
+
+  @@index([ownerId])
+}
+
+/// Couple organisation/utilisateur unique.
+model OrganizationMember {
+  id             String          @id @default(cuid())
+  organizationId String
+  userId         String
+  role           OrgRole
+  status         OrgMemberStatus @default(ACTIVE)
+  joinedAt       DateTime        @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+}
+
+/// Ne confère aucun accès aux secrets à elle seule ; usage unique, validité 7 jours.
+model Invitation {
+  id              String           @id @default(cuid())
+  organizationId  String
+  normalizedEmail String
+  proposedRole    OrgRole
+  tokenHash       String           @unique
+  invitedById     String
+  expiresAt       DateTime
+  acceptedAt      DateTime?
+  revokedAt       DateTime?
+  status          InvitationStatus @default(PENDING)
+  createdAt       DateTime         @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitedBy    User         @relation("InvitationSender", fields: [invitedById], references: [id])
+
+  @@index([organizationId])
+  @@index([normalizedEmail])
+  @@index([expiresAt])
+}
+
+// ───────────────────────────── Projets ─────────────────────────────
+
+/// Slug unique au sein de l'organisation ; création transactionnelle avec les 3 environnements.
+model Project {
+  id             String    @id @default(cuid())
+  organizationId String
+  name           String
+  slug           String
+  description    String?
+  createdById    String
+  archivedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User             @relation("ProjectCreator", fields: [createdById], references: [id])
+  members      ProjectMember[]
+  environments Environment[]
+  activityLogs ActivityLog[]
+
+  @@unique([organizationId, slug])
+  @@index([organizationId])
+}
+
+/// Couple projet/utilisateur unique ; adhésion active à l'organisation requise.
+model ProjectMember {
+  id        String              @id @default(cuid())
+  projectId String
+  userId    String
+  role      ProjectRole
+  status    ProjectMemberStatus @default(ACTIVE)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([userId])
+}
+
+/// Nom unique par projet ; development, staging et production créés automatiquement.
+model Environment {
+  id                String          @id @default(cuid())
+  projectId         String
+  name              String
+  protectionLevel   ProtectionLevel @default(STANDARD)
+  /// Plafond de durée d'accès en heures
+  maxAccessDuration Int             @default(24)
+  requiresApproval  Boolean         @default(false)
+
+  project        Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  secrets        Secret[]
+  accessRequests AccessRequest[]
+  accessGrants   AccessGrant[]
+  activityLogs   ActivityLog[]
+
+  @@unique([projectId, name])
+}
+
+/// Valeur chiffrée AES-256-GCM — aucune valeur en clair en base.
+/// Une variable portant le même nom dans deux environnements = deux entrées distinctes.
+model Secret {
+  id                   String               @id @default(cuid())
+  environmentId        String
+  key                  String
+  ciphertext           String
+  nonce                String
+  authTag              String
+  encryptionKeyVersion Int
+  classification       SecretClassification @default(CONFIDENTIAL)
+  createdById          String
+  updatedById          String?
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+
+  environment    Environment           @relation(fields: [environmentId], references: [id], onDelete: Cascade)
+  createdBy      User                  @relation("SecretCreator", fields: [createdById], references: [id])
+  updatedBy      User?                 @relation("SecretUpdater", fields: [updatedById], references: [id])
+  accessRequests AccessRequestSecret[]
+  accessGrants   AccessGrantSecret[]
+
+  @@unique([environmentId, key])
+  @@index([environmentId])
+}
+
+// ───────────────────────────── Accès temporaires ─────────────────────────────
+
+/// Statuts : pending, approved, rejected, cancelled, expired.
+model AccessRequest {
+  id                String              @id @default(cuid())
+  requesterId       String
+  environmentId     String
+  /// Périmètre demandé (permissions atomiques READ / EXPORT)
+  permissions       SecretPermission[]
+  reason            String
+  /// Durée demandée en heures
+  requestedDuration Int
+  status            AccessRequestStatus @default(PENDING)
+  createdAt         DateTime            @default(now())
+  expiresAt         DateTime
+
+  requester        User                @relation(fields: [requesterId], references: [id])
+  environment      Environment         @relation(fields: [environmentId], references: [id], onDelete: Cascade)
+  secrets          AccessRequestSecret[]
+  approvalDecision ApprovalDecision?
+  grants           AccessGrant[]
+
+  @@index([requesterId])
+  @@index([environmentId])
+  @@index([status])
+  @@index([expiresAt])
+}
+
+/// Sélection explicite de secrets — couple unique.
+/// Le périmètre complet doit être indiqué explicitement, jamais déduit d'une liste vide.
+model AccessRequestSecret {
+  requestId String
+  secretId  String
+
+  request AccessRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  secret  Secret        @relation(fields: [secretId], references: [id], onDelete: Cascade)
+
+  @@id([requestId, secretId])
+  @@index([secretId])
+}
+
+/// Décision finale atomique (une seule par demande) ; le décideur doit être habilité au moment du traitement.
+model ApprovalDecision {
+  id              String                @id @default(cuid())
+  requestId       String                @unique
+  approverId      String
+  decision        ApprovalDecisionValue
+  comment         String?
+  /// Durée finalement accordée en heures — peut réduire la demande, jamais l'étendre
+  grantedDuration Int?
+  decidedAt       DateTime              @default(now())
+
+  request  AccessRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  approver User          @relation(fields: [approverId], references: [id])
+
+  @@index([approverId])
+}
+
+/// Le droit effectif dépend toujours des dates (startsAt/expiresAt/revokedAt) et adhésions actuelles.
+model AccessGrant {
+  id              String             @id @default(cuid())
+  userId          String
+  environmentId   String
+  permissions     SecretPermission[]
+  scopeType       GrantScopeType
+  grantedById     String
+  sourceRequestId String?
+  startsAt        DateTime           @default(now())
+  expiresAt       DateTime
+  revokedAt       DateTime?
+  status          GrantStatus        @default(ACTIVE)
+  createdAt       DateTime           @default(now())
+
+  user          User                 @relation("GrantRecipient", fields: [userId], references: [id])
+  environment   Environment          @relation(fields: [environmentId], references: [id], onDelete: Cascade)
+  grantedBy     User                 @relation("GrantProvider", fields: [grantedById], references: [id])
+  sourceRequest AccessRequest?       @relation(fields: [sourceRequestId], references: [id])
+  secrets       AccessGrantSecret[]
+
+  @@index([userId])
+  @@index([environmentId])
+  @@index([expiresAt])
+  @@index([status])
+}
+
+/// Périmètre sélectionné à la création — aucune ouverture implicite à de nouveaux secrets.
+model AccessGrantSecret {
+  grantId  String
+  secretId String
+
+  grant  AccessGrant @relation(fields: [grantId], references: [id], onDelete: Cascade)
+  secret Secret      @relation(fields: [secretId], references: [id], onDelete: Cascade)
+
+  @@id([grantId, secretId])
+  @@index([secretId])
+}
+
+// ───────────────────────────── Traçabilité ─────────────────────────────
+
+/// Journal d'activité simple — jamais de valeur de secret ni de jeton.
+model ActivityLog {
+  id             String         @id @default(cuid())
+  actorId        String
+  organizationId String
+  projectId      String?
+  environmentId  String?
+  /// Code d'action (ex. organization.created, secret.revealed, access.revoked)
+  action         String
+  targetId       String?
+  result         ActivityResult
+  /// Métadonnées sûres uniquement
+  safeMetadata   Json?
+  createdAt      DateTime       @default(now())
+
+  actor        User         @relation(fields: [actorId], references: [id])
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project      Project?     @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  environment  Environment? @relation(fields: [environmentId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([projectId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+/// Boîte interne — invitations, demandes et décisions ; aucune valeur sensible.
+model Notification {
+  id              String           @id @default(cuid())
+  userId          String
+  organizationId  String
+  type            NotificationType
+  relatedEntityId String?
+  readAt          DateTime?
+  createdAt       DateTime         @default(now())
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([readAt])
+}
