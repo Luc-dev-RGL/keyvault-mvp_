@@ -1,0 +1,24 @@
+# Dépendances
+node_modules/
+
+# Builds
+dist/
+build/
+*.tsbuildinfo
+
+# Environnement — jamais commité (cf. docs/SECURITY.md, gestion de configuration)
+.env
+.env.*
+!.env.example
+
+# Jeux de données locaux
+backups/
+
+# Journaux et divers
+*.log
+.DS_Store
+Thumbs.db
+
+# Éditeurs
+.vscode/
+.idea/
