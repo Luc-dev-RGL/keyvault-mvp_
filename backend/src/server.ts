@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { env } from './config/env.js';
 import { logger } from './lib/logger.js';
-import { prisma } from './lib/prisma.js';
+import { closeDatabase } from './lib/db.js';
 import { createApp } from './app.js';
 
 function main(): void {
@@ -17,7 +17,7 @@ function main(): void {
   const shutdown = (signal: string): void => {
     logger.info(`Signal ${signal} reçu : arrêt en cours…`);
     server.close(async () => {
-      await prisma.$disconnect();
+      await closeDatabase(); // ferme le pool de connexions PostgreSQL
       process.exit(0);
     });
     // Filet de sécurité : forcer l'arrêt si des connexions restent ouvertes
