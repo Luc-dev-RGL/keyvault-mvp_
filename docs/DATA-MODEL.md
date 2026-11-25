@@ -1,6 +1,8 @@
-# Modèle de données (Prisma / PostgreSQL)
+# Modèle de données (SQL / PostgreSQL)
 
-Source : `backend/prisma/schema.prisma` — dictionnaire des 17 entités du MVP.
+Source : `backend/sql/001_init.sql` — dictionnaire des 17 tables du MVP (schéma complet : types énumérés natifs, index, déclencheurs). `backend/sql/seed.sql` (données fictives) est volontairement vide.
+
+Conventions SQL : tables et colonnes nommées en **snake_case** (ex. `User` → `users`, `normalizedEmail` → `normalized_email`, `tokenHash` → `token_hash`, `ownerId` → `owner_id`) ; identifiants en **UUID natif** PostgreSQL (`gen_random_uuid()`) ; horodatages `@updatedAt` gérés par des **déclencheurs** PostgreSQL (`set_updated_at`).
 
 ## Entités et contraintes métier
 
@@ -26,6 +28,8 @@ Source : `backend/prisma/schema.prisma` — dictionnaire des 17 entités du MVP.
 
 ## Énumérations
 
+Implémentées comme types énumérés natifs PostgreSQL (cf. `backend/sql/001_init.sql`) :
+
 - `UserStatus` : ACTIVE, SUSPENDED
 - `OrgRole` : OWNER, ADMIN, MEMBER
 - `InvitationStatus` : PENDING, ACCEPTED, REVOKED, EXPIRED
@@ -42,14 +46,14 @@ Source : `backend/prisma/schema.prisma` — dictionnaire des 17 entités du MVP.
 ## Contraintes transversales
 
 - Clés étrangères strictes ; index sur organisation, projet, email normalisé et dates d'expiration.
-- Périmètres cohérents ; transactions Prisma obligatoires pour la création d'organisation, la création de projet et l'approbation d'accès.
+- Périmètres cohérents ; transactions SQL explicites (`withTransaction` : BEGIN/COMMIT/ROLLBACK) obligatoires pour la création d'organisation, la création de projet et l'approbation d'accès.
 - Stockage de tous les horodatages en **UTC**.
-- Aucune suppression en cascade non étudiée sur les traces d'activité (`ActivityLog` en `SetNull` pour les références facultatives uniquement).
+- Aucune suppression en cascade non étudiée sur les traces d'activité (`ActivityLog` en `ON DELETE SET NULL` pour les références facultatives uniquement).
 
-## Migration initiale (PowerShell)
+## Application du schéma initial (PowerShell)
+
+Le schéma est appliqué automatiquement par `scripts/init-postgres.ps1` lors de l'initialisation de la base. Application manuelle :
 
 ```powershell
-cd backend
-npm run prisma:generate
-npm run prisma:migrate -- --name init
+psql -U keyvault_app -d keyvault -v ON_ERROR_STOP=1 -f backend/sql/001_init.sql
 ```

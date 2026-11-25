@@ -7,7 +7,7 @@
 | Frontend | React.js (SPA via Vite), TypeScript strict, React Router, Tailwind CSS, thème clair/sombre |
 | Backend | Node.js (Express), TypeScript strict, architecture en couches |
 | Base de données | PostgreSQL installé nativement, administré via `psql` ou pgAdmin |
-| Accès aux données | Prisma côté backend uniquement (version verrouillée via `package-lock.json`) |
+| Accès aux données | SQL pur : driver officiel `pg` (node-postgres), requêtes paramétrées écrites à la main, scripts SQL de schéma (aucun ORM) |
 | Identité | Authentification manuelle (Argon2id) |
 | Sessions | Jetons opaques aléatoires en cookie `httpOnly`, empreinte SHA-256 en base |
 | Chiffrement | AES-256-GCM via `node:crypto`, isolé côté serveur |
@@ -25,7 +25,7 @@ API REST Node.js (:4000/api/v1)
    → anti-CSRF (Origin + X-Requested-With sur les mutations)
    → requireAuth (session opaque httpOnly → utilisateur)
    → validation Zod (contrats d'API) → autorisation
-   → services métier → Prisma
+   → services métier → driver pg
    ▼
 PostgreSQL local (:5432) — base « keyvault », compte applicatif à privilèges limités
 ```
@@ -39,11 +39,11 @@ src/
 ├── server.ts            Démarrage, arrêt gracieux (SIGINT/SIGTERM)
 ├── app.ts               Assemblage Express (sécurité, CORS, CSRF, routes)
 ├── config/env.ts        Variables d'environnement validées par Zod (fail-fast)
-├── lib/                 Modules transverses : prisma, crypto (AES-256-GCM),
+├── lib/                 Modules transverses : db (driver pg), crypto (AES-256-GCM),
 │                        password (Argon2id), tokens (ophaque/SHA-256), logger
 ├── middlewares/         auth (sessions), csrf, rateLimit, errors (HttpError/Zod)
 ├── modules/             Un dossier par domaine métier : routes → controller →
-│                        service → Prisma (auth livré ; orgs/projets/vault/
+│                        service → driver pg (auth livré ; orgs/projets/vault/
 │                        access/activity à venir — cf. ROADMAP)
 └── routes/index.ts      Montage /api/v1 (health, auth, modules à venir protégés)
 ```

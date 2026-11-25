@@ -10,19 +10,19 @@ Centraliser les variables de projet et contrôler précisément **qui** peut les
 |---|---|
 | Backend | Node.js (Express), TypeScript strict, architecture en couches |
 | Frontend | React.js (SPA via Vite), TypeScript strict, React Router, Tailwind CSS |
-| Base de données | PostgreSQL installé nativement (local), accès via Prisma (backend uniquement) |
+| Base de données | PostgreSQL installé nativement (local), accès via SQL pur : driver officiel `pg` (node-postgres), backend uniquement (aucun ORM) |
 | Identité | Authentification manuelle (Argon2id), sessions opaques en cookie `httpOnly` |
 | Chiffrement | AES-256-GCM via `node:crypto`, strictement isolé côté serveur |
 | Validation | Zod côté serveur (contrats d'API) et côté client React |
 
-**Flux de données** : navigateur (React) → API REST Node.js → validation Zod + autorisation → services métier → Prisma → PostgreSQL local. Le frontend ne se connecte jamais directement à PostgreSQL et ne manipule jamais la clé de chiffrement.
+**Flux de données** : navigateur (React) → API REST Node.js → validation Zod + autorisation → services métier → driver `pg` → PostgreSQL local. Le frontend ne se connecte jamais directement à PostgreSQL et ne manipule jamais la clé de chiffrement.
 
 ## Structure du dépôt
 
 ```text
 keyvault/
-├── backend/            API REST (Express + TypeScript + Prisma)
-│   ├── prisma/         Schéma PostgreSQL + seed (volontairement vide pour l'instant)
+├── backend/            API REST (Express + TypeScript)
+│   ├── sql/            Scripts SQL (001_init.sql : schéma ; seed.sql : volontairement vide pour l'instant)
 │   └── src/            config, lib, middlewares, modules, routes
 ├── frontend/           SPA React (Vite + TypeScript + Tailwind CSS)
 ├── docs/               Documentation technique et roadmap (8 lots)
@@ -54,11 +54,9 @@ Copy-Item backend\.env.example backend\.env
 # 4. Configuration frontend (facultative en dev : le proxy Vite /api -> :4000 est actif)
 Copy-Item frontend\.env.example frontend\.env
 
-# 5. Migrations Prisma
-cd backend
-npm run prisma:generate
-npm run prisma:migrate -- --name init
-cd ..
+# 5. Schéma PostgreSQL (scripts SQL — appliqué automatiquement par .\scripts\init-postgres.ps1 à l'étape 2)
+#    Application manuelle si nécessaire :
+psql -U keyvault_app -d keyvault -v ON_ERROR_STOP=1 -f backend/sql/001_init.sql
 
 # 6. Démarrage (deux terminaux)
 cd backend  ; npm run dev    # API  -> http://localhost:4000/api/v1
@@ -74,7 +72,7 @@ cd frontend ; npm run dev    # SPA  -> http://localhost:5173
 
 | Lot | Périmètre | État |
 |---|---|---|
-| 1 — Fondations | Monorepo, backend Node.js, frontend React, PostgreSQL local, Prisma, Git | Livré |
+| 1 — Fondations | Monorepo, backend Node.js, frontend React, PostgreSQL local, scripts SQL, Git | Livré |
 | 2 — Identité | Inscription/connexion, Argon2id, sessions `httpOnly`, CORS/CSRF, écrans d'authentification | Livré (base) |
 | 3 — Collaboration | Organisations, invitations, membres, rôles | À venir |
 | 4 — Projets | Projets et environnements isolés, création transactionnelle | À venir |
@@ -83,7 +81,7 @@ cd frontend ; npm run dev    # SPA  -> http://localhost:5173
 | 7 — Gouvernance | Partage, demandes d'accès, approbations, expiration, révocation | À venir |
 | 8 — Finalisation | Journal d'activité, notifications, tests, documentation complète | À venir |
 
-> L'insertion d'un jeu de données fictives (`prisma/seed.ts`) est **volontairement vide** : elle sera réalisée après validation de l'architecture (cf. `docs/ROADMAP.md`).
+> L'insertion d'un jeu de données fictives (`backend/sql/seed.sql`) est **volontairement vide** : elle sera réalisée après validation de l'architecture (cf. `docs/ROADMAP.md`).
 
 ## Exploitation PostgreSQL (PowerShell)
 

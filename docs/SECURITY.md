@@ -5,7 +5,7 @@
 - **AES-256-GCM** via `node:crypto` (`backend/src/lib/crypto.ts`) : clé de 32 octets, nonce unique de 96 bits par chiffrement, tag d'authentification de 128 bits, format de stockage **versionné** (`encryptionKeyVersion`).
 - Validation des paramètres et rejet immédiat de toute donnée altérée (ciphertext, nonce ou authTag modifiés ⇒ erreur).
 - La clé maître (`ENCRYPTION_MASTER_KEY`) est fournie séparément via les variables d'environnement du serveur Node.js ; jamais stockée en base avec les données, jamais exposée au frontend (`VITE_*`).
-- Module cryptographique et accès Prisma strictement confinés au backend Node.js.
+- Module cryptographique et accès aux données (driver `pg`) strictement confinés au backend Node.js.
 
 ## Sessions et contrôle d'accès
 
@@ -32,7 +32,7 @@
 ## Gestion de configuration
 
 - `.env` et ses variantes ignorés dans Git ; fichiers `.env.example` sans données réelles (API et React).
-- `package-lock.json` commité — dépendances verrouillées (Prisma version explicitement verrouillée).
+- `package-lock.json` commité — dépendances verrouillées (driver `pg` explicitement verrouillé).
 
 ## Limites explicites (à communiquer aux utilisateurs)
 

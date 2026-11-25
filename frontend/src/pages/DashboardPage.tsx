@@ -31,7 +31,7 @@ const upcoming = [
 ];
 
 const delivered = [
-  { title: 'Fondations', description: 'Backend Node.js, frontend React, PostgreSQL local, Prisma.', lot: 'Lot 1' },
+  { title: 'Fondations', description: 'Backend Node.js, frontend React, PostgreSQL local, SQL pur (driver pg, scripts SQL).', lot: 'Lot 1' },
   {
     title: 'Identité',
     description: 'Inscription, connexion, Argon2id, sessions httpOnly, CORS/CSRF, profil et sessions.',
