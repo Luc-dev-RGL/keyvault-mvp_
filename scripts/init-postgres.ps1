@@ -55,9 +55,15 @@ if (-not $SkipSchema) {
     throw "Fichier SQL introuvable : $SqlFile (lancer le script depuis la racine du dépôt)"
   }
 
-  $schemaApplied = & psql -U $AdminUser -d $DbName -tAc "SELECT to_regclass('public.users') IS NOT NULL"
-  if ($schemaApplied -eq "t") {
-    Write-Host "Schéma déjà appliqué (table 'users' présente)." -ForegroundColor Yellow
+  $coreTables = @('users', 'organizations', 'projects', 'secrets', 'access_requests')
+  $missingTables = @($coreTables | Where-Object {
+    $present = & psql -U $AdminUser -d $DbName -tAc "SELECT to_regclass('public.$_') IS NOT NULL"
+    $present -ne "t"
+  })
+  if ($missingTables.Count -eq 0) {
+    Write-Host "Schéma déjà appliqué (tables principales présentes)." -ForegroundColor Yellow
+  } elseif ((& psql -U $AdminUser -d $DbName -tAc "SELECT to_regclass('public.users') IS NOT NULL") -eq "t") {
+    throw "Installation PostgreSQL partielle détectée. Tables manquantes : $($missingTables -join ', '). Restaurez une sauvegarde ou réparez le schéma avant de continuer."
   } else {
     Write-Host "Application du schéma : $SqlFile" -ForegroundColor Cyan
     $env:PGPASSWORD = $AppPassword

@@ -19,16 +19,11 @@ apiRouter.get('/health', (_req: Request, res: Response) => {
 
 apiRouter.use('/auth', authRouter);
 
-// Modules à venir — Lot 3 à Lot 8 (cf. docs/ROADMAP.md).
-// Chaque module est déjà protégé par l'authentification (refus par défaut).
-const upcomingModules: Array<[string, Router]> = [
-  ['/organizations', organizationsRouter],
-  ['/projects', projectsRouter],
-  ['/vault', vaultRouter],
-  ['/access', accessRouter],
-  ['/activity', activityRouter],
-];
-
-for (const [path, router] of upcomingModules) {
-  apiRouter.use(path, requireAuth, router);
-}
+// Les routeurs métier déclarent leurs chemins complets. Ils partagent tous la
+// même authentification et le CSRF global est appliqué en amont par app.ts.
+apiRouter.use(requireAuth);
+apiRouter.use(organizationsRouter);
+apiRouter.use(projectsRouter);
+apiRouter.use(vaultRouter);
+apiRouter.use(accessRouter);
+apiRouter.use(activityRouter);

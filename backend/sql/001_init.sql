@@ -1,12 +1,11 @@
 -- ═══════════════════════════════════════════════════════════════════════
 -- KeyVault — Schéma PostgreSQL complet (SQL brut, aucun ORM)
 --
--- Source de vérité unique : ce fichier (remplace l'ancien schema Prisma).
+-- Source de vérité pour une nouvelle base : ce fichier, puis 002_collaboration.sql.
 -- Dictionnaire des entités : docs/DATA-MODEL.md
 --
 -- Application (depuis la racine du dépôt) :
---   psql -U keyvault_app -d keyvault -v ON_ERROR_STOP=1 -f backend/sql/001_init.sql
---   (appliqué automatiquement par scripts/init-postgres.ps1)
+--   cd backend ; npm run db:migrate
 --
 -- Conventions :
 --   - tables et colonnes en snake_case (ex. normalizedEmail → normalized_email) ;
@@ -199,6 +198,7 @@ CREATE TABLE access_requests (
   id                 UUID                  PRIMARY KEY DEFAULT gen_random_uuid(),
   requester_id       UUID                  NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
   environment_id     UUID                  NOT NULL REFERENCES environments(id) ON DELETE CASCADE,
+  scope_type         grant_scope_type      NOT NULL,
   -- Périmètre demandé : permissions atomiques READ / EXPORT.
   permissions        secret_permission[]   NOT NULL,
   reason             TEXT                  NOT NULL,
@@ -245,6 +245,7 @@ CREATE TABLE access_grants (
   environment_id    UUID                NOT NULL REFERENCES environments(id) ON DELETE CASCADE,
   permissions       secret_permission[] NOT NULL,
   scope_type        grant_scope_type    NOT NULL,
+  reason            TEXT               NOT NULL,
   granted_by_id     UUID                NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
   source_request_id UUID                REFERENCES access_requests(id) ON DELETE SET NULL,
   starts_at         TIMESTAMPTZ         NOT NULL DEFAULT now(),
@@ -306,8 +307,7 @@ CREATE INDEX notifications_user_id_idx ON notifications (user_id);
 CREATE INDEX notifications_read_at_idx ON notifications (read_at);
 
 -- ───────────────────── updated_at automatique (trigger) ────────────────
--- Remplace le @updatedAt historique : c'est désormais PostgreSQL qui
--- maintient la colonne à chaque UPDATE.
+-- PostgreSQL maintient updated_at à chaque UPDATE.
 
 CREATE OR REPLACE FUNCTION set_updated_at() RETURNS trigger AS $$
 BEGIN

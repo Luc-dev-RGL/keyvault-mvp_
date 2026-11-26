@@ -241,7 +241,7 @@ export async function requestPasswordReset(email: string): Promise<{ devResetTok
     [user.id, hashToken(token), expiresAt],
   );
 
-  if (!env.isProd) return { devResetToken: token };
+  if (env.isDev) return { devResetToken: token };
   return {};
 }
 

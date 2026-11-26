@@ -1,23 +1,9 @@
 import { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
 import { logger } from '../lib/logger.js';
+import { HttpError } from '../lib/httpError.js';
 
-/**
- * Erreur applicative explicite — transportée vers le gestionnaire global.
- * Les messages exposés au client sont volontairement génériques côté
- * authentification et ne contiennent jamais de donnée sensible.
- */
-export class HttpError extends Error {
-  constructor(
-    public readonly status: number,
-    public readonly code: string,
-    message: string,
-    public readonly fields?: Record<string, string>,
-  ) {
-    super(message);
-    this.name = 'HttpError';
-  }
-}
+export { HttpError } from '../lib/httpError.js';
 
 type AsyncHandler = (req: Request, res: Response, next: NextFunction) => Promise<unknown>;
 

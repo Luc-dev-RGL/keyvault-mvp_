@@ -1,5 +1,7 @@
 import rateLimit from 'express-rate-limit';
+import type { Request, Response } from 'express';
 import { env } from '../config/env.js';
+import { HttpError } from './errors.js';
 
 /**
  * Limitation des tentatives (in-memory, suffisante pour le déploiement local).
@@ -31,3 +33,46 @@ export const registerRateLimiter = makeLimiter(60 * 60 * 1000, 20);
 
 /** Récupération de compte et réinitialisation : 5 requêtes par heure par IP. */
 export const passwordResetRateLimiter = makeLimiter(60 * 60 * 1000, 5);
+
+function secretRateLimitHandler(_req: Request, res: Response): void {
+  res.status(429).json({
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Trop de tentatives. Réessayez plus tard.',
+    },
+  });
+}
+
+/** Révélation d’un secret : 30 requêtes par minute et par utilisateur. */
+export const secretReadRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.id ?? req.ip ?? 'unknown',
+  skip: () => env.NODE_ENV === 'test',
+  handler: secretRateLimitHandler,
+});
+
+const EXPORT_QUOTA_LIMIT = 100;
+const EXPORT_QUOTA_WINDOW_MS = 60 * 1000;
+const exportQuotas = new Map<string, { count: number; resetAt: number }>();
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [userId, quota] of exportQuotas) {
+    if (quota.resetAt <= now) exportQuotas.delete(userId);
+  }
+}, EXPORT_QUOTA_WINDOW_MS).unref();
+
+export async function consumeSecretExportQuota(userId: string, secretCount: number): Promise<void> {
+  if (secretCount <= 0) return;
+  const now = Date.now();
+  const quota = exportQuotas.get(userId);
+  const current = quota && quota.resetAt > now ? quota : { count: 0, resetAt: now + EXPORT_QUOTA_WINDOW_MS };
+  if (current.count + secretCount > EXPORT_QUOTA_LIMIT) {
+    throw new HttpError(429, 'RATE_LIMITED', 'Quota d’export atteint. Réessayez dans une minute.');
+  }
+  current.count += secretCount;
+  exportQuotas.set(userId, current);
+}

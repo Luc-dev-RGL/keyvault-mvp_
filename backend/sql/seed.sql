@@ -1,17 +1,3 @@
--- ═══════════════════════════════════════════════════════════════════════
--- KeyVault — Jeu de données fictives : VOLONTAIREMENT VIDE
--- ═══════════════════════════════════════════════════════════════════════
--- L'insertion des données sera réalisée une fois l'architecture validée
--- (cf. docs/ROADMAP.md — Lot 8 et README.md, section « État du MVP »).
---
--- Application (depuis la racine du dépôt) :
---   psql -U keyvault_app -d keyvault -f backend/sql/seed.sql
---
--- À insérer plus tard, de façon cohérente avec docs/PERMISSIONS.md :
---   - un compte de démonstration (mot de passe haché Argon2id) ;
---   - une organisation avec membres et rôles variés ;
---   - des projets avec environnements et variables chiffrées AES-256-GCM ;
---   - des demandes d'accès et attributions temporaires ;
---   - des événements d'activité et notifications.
-
--- (aucune instruction pour le moment)
+-- Le seed de démonstration est généré par backend/scripts/seed.mjs.
+-- Il hache les mots de passe avec Argon2id et chiffre les valeurs avec AES-256-GCM.
+-- Depuis backend : npm run db:seed

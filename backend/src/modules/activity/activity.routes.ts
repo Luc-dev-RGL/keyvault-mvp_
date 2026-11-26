@@ -1,19 +1,44 @@
 import { Router } from 'express';
+import { z } from 'zod';
+import { asyncHandler } from '../../middlewares/errors.js';
+import { currentUser, parseInput, parseUuid } from '../../lib/validation.js';
+import * as activity from './activity.service.js';
 
-/**
- * Lot 8 — Finalisation (F17, F18)
- * TODO : journal d'activité simple (filtres par projet et type d'événement,
- * jamais de valeur de secret ni de jeton) et centre de notifications internes
- * (invitations, demandes, décisions, marquage comme lu).
- * Cf. docs/ROADMAP.md et docs/API-SPEC.md.
- */
 export const activityRouter = Router();
 
-activityRouter.all('*', (_req, res) => {
-  res.status(501).json({
-    error: {
-      code: 'NOT_IMPLEMENTED',
-      message: 'Module « activité » : à implémenter (Lot 8 — Finalisation).',
-    },
-  });
+const activityQuerySchema = z.object({
+  q: z.string().trim().max(200).optional(),
+  action: z.string().trim().min(1).max(100).optional(),
+  result: z.enum(['SUCCESS', 'DENIED', 'FAILURE']).optional(),
 });
+
+activityRouter.get(
+  '/projects/:projectId/activity',
+  asyncHandler(async (req, res) => {
+    const projectId = parseUuid(req.params.projectId);
+    const filters = parseInput(activityQuerySchema, req.query);
+    res.json(await activity.listProjectActivity(currentUser(req), projectId, filters));
+  }),
+);
+
+activityRouter.get(
+  '/me/notifications',
+  asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json(await activity.listMyNotifications(currentUser(req)));
+  }),
+);
+
+activityRouter.post(
+  '/me/notifications/:id/read',
+  asyncHandler(async (req, res) => {
+    res.json(await activity.markNotificationRead(currentUser(req), parseUuid(req.params.id)));
+  }),
+);
+
+activityRouter.post(
+  '/me/notifications/read-all',
+  asyncHandler(async (req, res) => {
+    res.json(await activity.markAllNotificationsRead(currentUser(req)));
+  }),
+);
