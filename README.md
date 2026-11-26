@@ -96,7 +96,6 @@ Le seed refuse tout environnement autre que `development` et génère à chaque 
 - Partage direct, demandes, approbation/refus, expiration dynamique et révocation.
 - Journal d’activité simple et notifications internes.
 
-L’interface reprend le prototype blanc/bleu Fluent, sans afficher comme opérationnelles les fonctions hors MVP (CLI, GitHub Sentinel, KMS/HSM, MFA, rotation automatique ou audit avancé).
 
 ## Vérifications
 
