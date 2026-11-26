@@ -1,59 +1,49 @@
 # Modèle de données (SQL / PostgreSQL)
 
-Source : `backend/sql/001_init.sql` — dictionnaire des 17 tables du MVP (schéma complet : types énumérés natifs, index, déclencheurs). `backend/sql/seed.sql` (données fictives) est volontairement vide.
+Source pour une nouvelle base : `backend/sql/001_init.sql`, `002_collaboration.sql` et `003_scope_backfill.sql`. Le dictionnaire couvre les 17 tables métier, auxquelles s’ajoute la table technique `schema_migrations`.
 
-Conventions SQL : tables et colonnes nommées en **snake_case** (ex. `User` → `users`, `normalizedEmail` → `normalized_email`, `tokenHash` → `token_hash`, `ownerId` → `owner_id`) ; identifiants en **UUID natif** PostgreSQL (`gen_random_uuid()`) ; horodatages `@updatedAt` gérés par des **déclencheurs** PostgreSQL (`set_updated_at`).
+Conventions SQL : tables et colonnes en `snake_case` ; identifiants UUID natifs PostgreSQL (`gen_random_uuid()`) ; horodatages `timestamptz` en UTC ; `updated_at` maintenu par des déclencheurs PostgreSQL.
 
 ## Entités et contraintes métier
 
 | Entité | Attributs clés et contraintes |
 |---|---|
-| **User** | `id`, `name`, `normalizedEmail` (unique), `passwordHash`, `status`, `createdAt`, `updatedAt`. Porte l'identité ; aucun mot de passe en clair. |
-| **Session** | `id`, `userId`, `tokenHash` (unique), `createdAt`, `expiresAt`, `revokedAt`. Session liée à un utilisateur, révocable côté serveur. |
-| **PasswordResetToken** | `id`, `userId`, `tokenHash`, `expiresAt`, `usedAt`. Jeton à usage unique ; aucun mot de passe dans le lien. |
-| **Organization** | `id`, `name`, `slug` (unique), `ownerId`, `createdAt`, `updatedAt`. Le propriétaire doit être membre actif ; transfert obligatoire avant départ. |
-| **OrganizationMember** | `id`, `organizationId`, `userId`, `role`, `status`, `joinedAt`. Couple organisation/utilisateur unique. |
-| **Invitation** | `id`, `organizationId`, `normalizedEmail`, `proposedRole`, `tokenHash`, `invitedById`, `expiresAt`, `acceptedAt`, `revokedAt`, `status`. Ne confère aucun accès aux secrets à elle seule ; usage unique, validité 7 jours. |
-| **Project** | `id`, `organizationId`, `name`, `slug`, `description`, `createdById`, `archivedAt`, `createdAt`, `updatedAt`. Slug unique dans l'organisation. |
-| **ProjectMember** | `id`, `projectId`, `userId`, `role`, `status`. Couple projet/utilisateur unique ; adhésion active à l'organisation requise. |
-| **Environment** | `id`, `projectId`, `name`, `protectionLevel`, `maxAccessDuration`, `requiresApproval`. Nom unique par projet ; `development`, `staging` et `production` créés automatiquement. |
-| **Secret** | `id`, `environmentId`, `key`, `ciphertext`, `nonce`, `authTag`, `encryptionKeyVersion`, `classification`, `createdById`, `updatedById`, `createdAt`, `updatedAt`. Nom unique par environnement ; aucune valeur en clair. |
-| **AccessRequest** | `id`, `requesterId`, `environmentId`, `permissions`, `reason`, `requestedDuration`, `status`, `createdAt`, `expiresAt`. Statuts : `pending`, `approved`, `rejected`, `cancelled`, `expired`. |
-| **AccessRequestSecret** | `requestId`, `secretId`. Sélection explicite de secrets ; couple unique. Le périmètre complet doit être indiqué explicitement, jamais déduit d'une liste vide. |
-| **ApprovalDecision** | `id`, `requestId` (unique — décision finale atomique), `approverId`, `decision`, `comment`, `grantedDuration`, `decidedAt`. Le décideur doit être habilité au moment du traitement. |
-| **AccessGrant** | `id`, `userId`, `environmentId`, `permissions`, `scopeType`, `grantedById`, `sourceRequestId` (facultatif), `startsAt`, `expiresAt`, `revokedAt`, `status`. Le droit effectif dépend toujours des dates et adhésions actuelles. |
-| **AccessGrantSecret** | `grantId`, `secretId`. Périmètre sélectionné à la création ; aucune ouverture implicite à de nouveaux secrets. |
-| **ActivityLog** | `id`, `actorId`, `organizationId`, `projectId` (facultatif), `environmentId` (facultatif), `action`, `targetId`, `result`, `safeMetadata`, `createdAt`. Jamais de valeur de secret ni de jeton. |
-| **Notification** | `id`, `userId`, `organizationId`, `type`, `relatedEntityId`, `readAt`, `createdAt`. Invitations, demandes et décisions ; aucune valeur sensible. |
+| **User** | `id`, `name`, `normalized_email` (unique), `password_hash`, `status`, `created_at`, `updated_at`. Aucun mot de passe en clair. |
+| **Session** | `id`, `user_id`, `token_hash` (unique), `created_at`, `expires_at`, `revoked_at`. |
+| **PasswordResetToken** | `id`, `user_id`, `token_hash`, `expires_at`, `used_at`. Jeton à usage unique. |
+| **Organization** | `id`, `name`, `slug` (unique), `owner_id`, `created_at`, `updated_at`. |
+| **OrganizationMember** | `id`, `organization_id`, `user_id`, `role`, `status`, `joined_at`. Couple organisation/utilisateur unique. |
+| **Invitation** | `id`, `organization_id`, `normalized_email`, `proposed_role`, `token_hash`, `invited_by_id`, `expires_at`, `accepted_at`, `revoked_at`, `status`. Usage unique, validité 7 jours. |
+| **Project** | `id`, `organization_id`, `name`, `slug`, `description`, `created_by_id`, `archived_at`, `created_at`, `updated_at`. Slug unique par organisation. |
+| **ProjectMember** | `id`, `project_id`, `user_id`, `role`, `status`. Couple projet/utilisateur unique ; adhésion organisation active requise. |
+| **Environment** | `id`, `project_id`, `name`, `protection_level`, `max_access_duration`, `requires_approval`. `development`, `staging`, `production` créés automatiquement. |
+| **Secret** | `id`, `environment_id`, `key`, `ciphertext`, `nonce`, `auth_tag`, `encryption_key_version`, `classification`, `created_by_id`, `updated_by_id`, `created_at`, `updated_at`. Nom unique par environnement ; aucune valeur en clair. |
+| **AccessRequest** | `id`, `requester_id`, `environment_id`, `scope_type`, `permissions`, `reason`, `requested_duration`, `status`, `created_at`, `expires_at`. |
+| **AccessRequestSecret** | `request_id`, `secret_id`. Sélection explicite des secrets. |
+| **ApprovalDecision** | `id`, `request_id` (unique), `approver_id`, `decision`, `comment`, `granted_duration`, `decided_at`. Décision finale atomique. |
+| **AccessGrant** | `id`, `user_id`, `environment_id`, `permissions`, `scope_type`, `reason`, `granted_by_id`, `source_request_id`, `starts_at`, `expires_at`, `revoked_at`, `status`, `created_at`. |
+| **AccessGrantSecret** | `grant_id`, `secret_id`. Périmètre sélectionné figé à la création. |
+| **ActivityLog** | `id`, `actor_id`, `organization_id`, `project_id`, `environment_id`, `action`, `target_id`, `result`, `safe_metadata`, `created_at`. Jamais de secret ou jeton. |
+| **Notification** | `id`, `user_id`, `organization_id`, `type`, `related_entity_id`, `read_at`, `created_at`. Aucune donnée sensible. |
 
-## Énumérations
+## Énumérations PostgreSQL
 
-Implémentées comme types énumérés natifs PostgreSQL (cf. `backend/sql/001_init.sql`) :
-
-- `UserStatus` : ACTIVE, SUSPENDED
-- `OrgRole` : OWNER, ADMIN, MEMBER
-- `InvitationStatus` : PENDING, ACCEPTED, REVOKED, EXPIRED
-- `ProjectRole` : MANAGER, DEVELOPER, READER, OBSERVER
-- `ProtectionLevel` : STANDARD, PROTECTED
-- `SecretClassification` : CONFIDENTIAL (défaut), INTERNAL
-- `SecretPermission` : READ, EXPORT
-- `AccessRequestStatus` : PENDING, APPROVED, REJECTED, CANCELLED, EXPIRED
-- `GrantScopeType` : ENVIRONMENT, SELECTED_SECRETS
-- `GrantStatus` : ACTIVE, EXPIRED, REVOKED
-- `ActivityResult` : SUCCESS, DENIED, FAILURE
-- `NotificationType` : INVITATION_SENT, INVITATION_ACCEPTED, ACCESS_REQUEST_SUBMITTED, ACCESS_REQUEST_DECIDED, ACCESS_GRANTED, ACCESS_REVOKED, ACCESS_EXPIRED
+`user_status`, `org_role`, `org_member_status`, `invitation_status`, `project_role`, `project_member_status`, `protection_level`, `secret_classification`, `secret_permission`, `access_request_status`, `approval_decision_value`, `grant_scope_type`, `grant_status`, `activity_result`, `notification_type`.
 
 ## Contraintes transversales
 
-- Clés étrangères strictes ; index sur organisation, projet, email normalisé et dates d'expiration.
-- Périmètres cohérents ; transactions SQL explicites (`withTransaction` : BEGIN/COMMIT/ROLLBACK) obligatoires pour la création d'organisation, la création de projet et l'approbation d'accès.
-- Stockage de tous les horodatages en **UTC**.
-- Aucune suppression en cascade non étudiée sur les traces d'activité (`ActivityLog` en `ON DELETE SET NULL` pour les références facultatives uniquement).
+- Clés étrangrences strictes et index sur organisation, projet, email normalisé et dates d’expiration.
+- Transactions SQL explicites pour organisation, projet, import, partage et approbation.
+- `scope_type = ENVIRONMENT` implique une liste de secrets vide ; `SELECTED_SECRETS` implique au moins un secret du même environnement.
+- Permissions `READ` / `EXPORT` non vides ; l’export exige `EXPORT` et `READ` pour chaque variable.
+- Expiration et révocation sont évaluées dynamiquement à chaque restitution, même si le statut en base n’a pas été actualisé.
 
-## Application du schéma initial (PowerShell)
-
-Le schéma est appliqué automatiquement par `scripts/init-postgres.ps1` lors de l'initialisation de la base. Application manuelle :
+## Application du schéma
 
 ```powershell
-psql -U keyvault_app -d keyvault -v ON_ERROR_STOP=1 -f backend/sql/001_init.sql
+cd backend
+npm run db:migrate
+npm run db:seed   # facultatif : données fictives locales
 ```
+
+Le seed exige `NODE_ENV=development`, hache un mot de passe aléatoire avec Argon2id et chiffre toutes les valeurs d’exemple avec AES-256-GCM. Il ne remet pas en attente une demande traitée et ne réactive pas un accès révoqué ou expiré. Lors d’une mise à niveau pré-002, `scope_type` reste nullable jusqu’à la migration 003 ; les demandes sans secrets explicites doivent être confirmées manuellement avant que la contrainte `NOT NULL` soit appliquée.

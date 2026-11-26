@@ -4,7 +4,7 @@
 
 | Rôle | Responsabilités |
 |---|---|
-| **Propriétaire** | Transférer la propriété, gérer les administrateurs, supprimer l'organisation, définir les politiques globales. |
+| **Propriétaire** | Renommer ou supprimer l'organisation, transférer la propriété, gérer les administrateurs, définir les politiques globales. |
 | **Administrateur** | Inviter et retirer les membres non propriétaires, créer des projets et gérer leurs affectations dans son périmètre. |
 | **Membre** | Consulter les projets auxquels il est affecté ; aucune administration globale. |
 

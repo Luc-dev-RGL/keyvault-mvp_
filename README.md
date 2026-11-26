@@ -2,108 +2,128 @@
 
 Centraliser les variables de projet et contrôler précisément **qui** peut les récupérer, dans **quel environnement** et **pendant combien de temps**, via une API Node.js sécurisée et une interface React.js réactive.
 
-> Documentation technique : voir `docs/` (architecture, modèle de données, spécification API, permissions, sécurité, roadmap en 8 lots).
+## Stack
 
-## Architecture
-
-| Composant | Choix technique |
-|---|---|
-| Backend | Node.js (Express), TypeScript strict, architecture en couches |
-| Frontend | React.js (SPA via Vite), TypeScript strict, React Router, Tailwind CSS |
-| Base de données | PostgreSQL installé nativement (local), accès via SQL pur : driver officiel `pg` (node-postgres), backend uniquement (aucun ORM) |
-| Identité | Authentification manuelle (Argon2id), sessions opaques en cookie `httpOnly` |
-| Chiffrement | AES-256-GCM via `node:crypto`, strictement isolé côté serveur |
-| Validation | Zod côté serveur (contrats d'API) et côté client React |
-
-**Flux de données** : navigateur (React) → API REST Node.js → validation Zod + autorisation → services métier → driver `pg` → PostgreSQL local. Le frontend ne se connecte jamais directement à PostgreSQL et ne manipule jamais la clé de chiffrement.
-
-## Structure du dépôt
-
-```text
-keyvault/
-├── backend/            API REST (Express + TypeScript)
-│   ├── sql/            Scripts SQL (001_init.sql : schéma ; seed.sql : volontairement vide pour l'instant)
-│   └── src/            config, lib, middlewares, modules, routes
-├── frontend/           SPA React (Vite + TypeScript + Tailwind CSS)
-├── docs/               Documentation technique et roadmap (8 lots)
-└── scripts/            Scripts PowerShell (PostgreSQL : init, sauvegarde, restauration)
-```
+- **Backend** : Node.js, Express, TypeScript strict, Zod.
+- **Frontend** : React.js, Vite, TypeScript strict, React Router, Tailwind CSS.
+- **Base de données** : PostgreSQL installé localement, accès via le driver officiel `pg` et SQL brut.
+- **Aucun Prisma, ORM, Docker ou PostgreSQL cloud.**
+- **Identité** : Argon2id, sessions opaques en cookie `httpOnly`.
+- **Chiffrement** : AES-256-GCM via `node:crypto`, strictement côté serveur.
 
 ## Prérequis (Windows / PowerShell)
 
-1. **Node.js LTS ≥ 20.11** — https://nodejs.org (vérifier : `node -v`)
-2. **PostgreSQL ≥ 14** installé nativement (vérifier : `psql --version`) — aucun Docker requis
-3. **Git** (`git --version`)
+1. Node.js LTS ≥ 20.19 ou ≥ 22.12 (`node -v`), compatible avec Vite 8.
+2. PostgreSQL ≥ 14 installé nativement (`psql --version`).
+3. Git.
 
-## Installation pas à pas (PowerShell)
+## Installation locale
 
 ```powershell
-# 1. Dépendances (npm, avec package-lock.json commité)
-cd backend  ; npm install ; cd ..
-cd frontend ; npm install ; cd ..
+# 1. Dépendances
+cd backend
+npm install
+cd ../frontend
+npm install
+cd ..
 
-# 2. Base de données + utilisateur applicatif à privilèges limités
+# 2. Créer la base et le compte applicatif PostgreSQL
 .\scripts\init-postgres.ps1 -DbName keyvault -AppUser keyvault_app -AppPassword "MotDePasseFort123!"
 
-# 3. Configuration backend
+# 3. Configurer le backend
 Copy-Item backend\.env.example backend\.env
-#   DATABASE_URL          = postgresql://keyvault_app:MotDePasseFort123!@localhost:5432/keyvault
-#   ENCRYPTION_MASTER_KEY = node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
-#   CORS_ORIGINS          = http://localhost:5173
-
-# 4. Configuration frontend (facultative en dev : le proxy Vite /api -> :4000 est actif)
-Copy-Item frontend\.env.example frontend\.env
-
-# 5. Schéma PostgreSQL (scripts SQL — appliqué automatiquement par .\scripts\init-postgres.ps1 à l'étape 2)
-#    Application manuelle si nécessaire :
-psql -U keyvault_app -d keyvault -v ON_ERROR_STOP=1 -f backend/sql/001_init.sql
-
-# 6. Démarrage (deux terminaux)
-cd backend  ; npm run dev    # API  -> http://localhost:4000/api/v1
-cd frontend ; npm run dev    # SPA  -> http://localhost:5173
+notepad backend\.env
 ```
 
-### Vérifier l'installation
+Dans `backend/.env`, renseigner :
 
-- API : `GET http://localhost:4000/api/v1/health` → `{"status":"ok",...}`
-- SPA : ouvrir http://localhost:5173, créer un compte (mot de passe : 12 caractères minimum, avec majuscule, minuscule et chiffre), se connecter, modifier le profil, changer le mot de passe, consulter les sessions actives.
+```dotenv
+NODE_ENV=development
+DATABASE_URL=postgresql://keyvault_app:MotDePasseFort123!@localhost:5432/keyvault
+ENCRYPTION_MASTER_KEY=UNE_CLE_BASE64_DE_32_OCTETS
+CORS_ORIGINS=http://localhost:5173
+COOKIE_SECURE=false
+```
 
-## État du MVP (8 lots)
+`NODE_ENV` est obligatoire (`development`, `test` ou `production`). Le jeton de réinitialisation n’est renvoyé par l’API qu’en développement explicite.
 
-| Lot | Périmètre | État |
-|---|---|---|
-| 1 — Fondations | Monorepo, backend Node.js, frontend React, PostgreSQL local, scripts SQL, Git | Livré |
-| 2 — Identité | Inscription/connexion, Argon2id, sessions `httpOnly`, CORS/CSRF, écrans d'authentification | Livré (base) |
-| 3 — Collaboration | Organisations, invitations, membres, rôles | À venir |
-| 4 — Projets | Projets et environnements isolés, création transactionnelle | À venir |
-| 5 — Coffre | AES-256-GCM, CRUD des variables masquées, import `.env` transactionnel | À venir |
-| 6 — Restitution | Révélation temporisée (15 s), copie et export `.env` contrôlés | À venir |
-| 7 — Gouvernance | Partage, demandes d'accès, approbations, expiration, révocation | À venir |
-| 8 — Finalisation | Journal d'activité, notifications, tests, documentation complète | À venir |
-
-> L'insertion d'un jeu de données fictives (`backend/sql/seed.sql`) est **volontairement vide** : elle sera réalisée après validation de l'architecture (cf. `docs/ROADMAP.md`).
-
-## Exploitation PostgreSQL (PowerShell)
+Générer la clé de chiffrement :
 
 ```powershell
-.\scripts\backup-db.ps1  -Database keyvault -BackupFile .\backups\keyvault-20251101-1200.dump
-.\scripts\restore-db.ps1 -Database keyvault -BackupFile .\backups\keyvault-20251101-1200.dump
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 ```
 
-La clé de chiffrement maître doit être sauvegardée **séparément** de la base : sa perte rend les données irrécupérables (cf. `docs/SECURITY.md`).
+Cette clé doit être sauvegardée séparément de la base. Sa perte rend les valeurs chiffrées irrécupérables.
 
-## Sécurité (résumé)
+Sur une base créée avant la migration 002, `002_collaboration.sql` ajoute d’abord `scope_type` sans le rendre obligatoire. `003_scope_backfill.sql` classe automatiquement en `SELECTED_SECRETS` les demandes liées à des secrets explicites. Pour les demandes historiques sans lien, elle interrompt la migration : après vérification, classifier explicitement leur périmètre avec `UPDATE access_requests SET scope_type = 'ENVIRONMENT' WHERE scope_type IS NULL`, puis relancer `npm run db:migrate`. Si l’ancienne migration 002 avait déjà rempli toutes les demandes avec `ENVIRONMENT`, le runner demande une confirmation supplémentaire via `CONFIRM_LEGACY_ACCESS_SCOPE=true` après revue des lignes concernées.
 
-- Mots de passe hachés **Argon2id** ; sessions **opaques** (empreinte SHA-256 en base) en cookie `httpOnly`, `SameSite=Lax`, `Secure` en HTTPS.
-- **CORS** restrictif (liste blanche d'origines, `credentials: true`) + contrôle de l'en-tête `Origin` + en-tête anti-CSRF (`X-Requested-With`) sur les mutations.
-- **Rate limiting** sur la connexion, l'inscription et la récupération de compte.
-- Valeurs chiffrées **AES-256-GCM** (nonce unique par chiffrement, tag d'authentification, version de clé) ; aucune valeur en clair dans PostgreSQL.
-- `Cache-Control: no-store` sur les réponses sensibles ; aucun secret dans les journaux, les URL applicatives, les notifications ou le stockage navigateur.
-- `.env` ignoré par Git, `.env.example` sans données réelles, `package-lock.json` commité (dépendances verrouillées).
+```powershell
+# 4. Migrations SQL versionnées (driver pg, aucun ORM)
+cd backend
+npm run db:migrate
 
-## Limites connues (MVP)
+# 5. Facultatif : jeu de démonstration local (NODE_ENV=development requis)
+npm run db:seed
+# Le mot de passe temporaire commun aux quatre comptes est affiché dans le terminal.
 
-- L'expiration ou la révocation bloque les nouvelles récupérations via l'API, mais ne supprime pas une valeur déjà copiée ni un fichier `.env` déjà téléchargé.
-- Modifier ou supprimer un secret dans KeyVault ne révoque pas la clé chez son fournisseur tiers : en cas de fuite, régénérer et révoquer à la source.
-- Le MVP n'est pas une architecture zéro-knowledge : le serveur Node.js autorisé peut déchiffrer les valeurs.
-- En développement local, l'API et la SPA liées à `localhost` ne sont accessibles que depuis la machine hôte.
+# 6. Démarrer les deux serveurs dans deux terminaux
+npm run dev
+# Second terminal :
+cd frontend
+npm run dev
+```
+
+Ouvrir http://localhost:5173.
+
+### Comptes de démonstration
+
+Après `npm run db:seed` :
+
+- `owner@keyvault.local`
+- `admin@keyvault.local`
+- `developer@keyvault.local`
+- `reader@keyvault.local`
+
+Le seed refuse tout environnement autre que `development` et génère à chaque exécution un mot de passe aléatoire, affiché uniquement dans le terminal. Les valeurs injectées sont fictives et chiffrées avec la clé backend. Une nouvelle exécution change le mot de passe des quatre comptes ; elle ne réactive ni une demande approuvée/refusée ni un accès révoqué ou expiré.
+
+## Fonctionnalités
+
+- Inscription, connexion, profil, sessions et réinitialisation du mot de passe.
+- Organisations, invitations, membres, rôles et transfert de propriété.
+- Projets, affectations et environnements `development`, `staging`, `production`.
+- Coffre chiffré : ajout, modification, suppression, import `.env` avec aperçu des conflits.
+- Révélation explicite, remasquage après 15 secondes, copie et export `.env` contrôlés.
+- Partage direct, demandes, approbation/refus, expiration dynamique et révocation.
+- Journal d’activité simple et notifications internes.
+
+L’interface reprend le prototype blanc/bleu Fluent, sans afficher comme opérationnelles les fonctions hors MVP (CLI, GitHub Sentinel, KMS/HSM, MFA, rotation automatique ou audit avancé).
+
+## Vérifications
+
+```powershell
+cd backend
+npm run typecheck
+npm test
+
+cd ../frontend
+npm run typecheck
+npm run build
+```
+
+## Sauvegarde et restauration
+
+```powershell
+.\scripts\backup-db.ps1 -Database keyvault -AppUser keyvault_app -BackupFile .\backups\keyvault.dump
+.\scripts\restore-db.ps1 -Database keyvault -AppUser keyvault_app -BackupFile .\backups\keyvault.dump
+```
+
+Sauvegarder la clé de chiffrement maître séparément de la base.
+
+## Limites connues
+
+- Révocation ou expiration bloque les nouvelles récupérations API, mais pas une valeur déjà copiée ou un fichier déjà téléchargé.
+- Modifier un secret dans KeyVault ne révoque pas la clé chez son fournisseur tiers.
+- Le serveur autorisé peut déchiffrer les valeurs : le MVP n’est pas zéro-knowledge.
+- En local, l’API et la SPA sont accessibles depuis la machine hôte ; le multi-postes exige HTTPS et une configuration réseau dédiée.
+
+Documentation détaillée : `docs/`.

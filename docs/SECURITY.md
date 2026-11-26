@@ -19,13 +19,15 @@
 
 - **CORS** restrictif : liste blanche d'origines, `credentials: true`, méthodes limitées.
 - Contrôle de l'en-tête **`Origin`** + en-tête anti-CSRF **`X-Requested-With`** exigé sur toutes les mutations (le cookie est en plus `SameSite=Lax`).
-- **Rate limiting** (in-memory) : connexion 10/15 min, inscription 20/h, récupération de compte 5/h — messages génériques.
+- **Rate limiting** (in-memory) : connexion 10/15 min, inscription 20/h, récupération de compte 5/h ; limitation dédiée sur la restitution des valeurs — messages génériques.
 - Validation stricte des identifiants ; messages d'erreur génériques à la connexion (égalisation du temps de réponse pour empêcher l'énumération d'emails).
 
 ## Hygiène des données
 
 - Aucun secret dans les URL applicatives, journaux, notifications, rapports d'erreur ou jeux de données d'exemple.
-- `Cache-Control: no-store` sur les réponses sensibles (authentification, révélation de valeurs).
+- `Cache-Control: no-store` sur les réponses sensibles (authentification, révélation de valeurs et export `.env`).
+- Révélation limitée à 30 appels/minute/utilisateur ; export plafonné à 100 secrets par appel et 100 valeurs/minute/utilisateur.
+- Invitations limitées aux rôles `MEMBER` et `ADMIN`, rôle revérifié à l’acceptation ; une adhésion active n’est jamais modifiée et une réintégration applique le rôle proposé, sans récupérer un ancien privilège.
 - Interdiction de stocker des valeurs de secrets dans `localStorage` / `sessionStorage` (seule la préférence de thème y est conservée).
 - L'API de listage renvoie uniquement les métadonnées, jamais les valeurs déchiffrées ni le `ciphertext`.
 
@@ -60,4 +62,4 @@
 3. Clé maître générée hors du poste de développement et sauvegardée séparément.
 4. Compte PostgreSQL applicatif à privilèges limités ; migrations exécutées avec le contexte prévu.
 5. Vérifier l'absence de `.env` dans l'historique Git avant publication du dépôt.
-6. Jeu de tests automatisés au vert (Lots 5–8) avant ouverture des actions de copie et d'export.
+6. Exécuter `npm run typecheck`, `npm test` et le build frontend ; vérifier les parcours navigateur avec PostgreSQL local.
