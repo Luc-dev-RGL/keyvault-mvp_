@@ -9,8 +9,10 @@ export function ProtectedRoute() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950">
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[var(--bg)] text-sm text-[var(--text-2)]" role="status">
+        <span className="logo-mark" aria-hidden="true"><i /><i /><i /><i /></span>
         <Spinner size="lg" />
+        <span>Restauration de votre session…</span>
       </div>
     );
   }

@@ -1,5 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '@/context/auth-context';
+import { OrganizationProvider } from '@/context/organization-context';
+import { ToastProvider } from '@/context/toast-context';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { LoginPage } from '@/pages/auth/LoginPage';
@@ -16,12 +18,20 @@ import { ProfilePage } from '@/pages/account/ProfilePage';
 import { SecurityPage } from '@/pages/account/SecurityPage';
 import { NotificationsPage } from '@/pages/NotificationsPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
+import { ProjectLayout, ProjectRouteGuard } from '@/components/layout/ProjectLayout';
+import { VaultPage } from '@/pages/projects/VaultPage';
+import { AccessPage } from '@/pages/projects/AccessPage';
+import { ActivityPage } from '@/pages/projects/ActivityPage';
+import { ProjectMembersPage } from '@/pages/projects/ProjectMembersPage';
+import { ProjectSettingsPage } from '@/pages/projects/ProjectSettingsPage';
 
 export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <Routes>
+        <OrganizationProvider>
+          <ToastProvider>
+            <Routes>
           {/* Public et identité (cf. §9 du cahier des charges) */}
           <Route path="/connexion" element={<LoginPage />} />
           <Route path="/inscription" element={<RegisterPage />} />
@@ -36,7 +46,14 @@ export default function App() {
               <Route path="/organisations" element={<ListOrganizationsPage />} />
               <Route path="/organisations/:orgId" element={<OrganizationDetailPage />} />
               <Route path="/projets" element={<ListProjectsPage />} />
-              <Route path="/projets/:projectId" element={<ProjectDetailPage />} />
+              <Route path="/projets/:projectId" element={<ProjectLayout />}>
+                <Route index element={<ProjectDetailPage />} />
+                <Route path="coffre/:envId" element={<ProjectRouteGuard capability="metadata"><VaultPage /></ProjectRouteGuard>} />
+                <Route path="acces" element={<ProjectRouteGuard capability="access"><AccessPage /></ProjectRouteGuard>} />
+                <Route path="activite" element={<ProjectRouteGuard capability="activity"><ActivityPage /></ProjectRouteGuard>} />
+                <Route path="membres" element={<ProjectRouteGuard capability="members"><ProjectMembersPage /></ProjectRouteGuard>} />
+                <Route path="parametres" element={<ProjectRouteGuard capability="manage"><ProjectSettingsPage /></ProjectRouteGuard>} />
+              </Route>
               <Route path="/profil" element={<ProfilePage />} />
               <Route path="/securite" element={<SecurityPage />} />
               <Route path="/notifications" element={<NotificationsPage />} />
@@ -45,7 +62,9 @@ export default function App() {
 
           <Route path="/accueil" element={<Navigate to="/" replace />} />
           <Route path="*" element={<NotFoundPage />} />
-        </Routes>
+            </Routes>
+          </ToastProvider>
+        </OrganizationProvider>
       </AuthProvider>
     </BrowserRouter>
   );

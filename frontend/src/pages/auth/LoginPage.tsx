@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/auth-context';
+import { AuthShell } from '@/components/layout/AuthShell';
 import { ApiError } from '@/lib/api';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -42,7 +43,7 @@ export function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12 dark:bg-slate-950">
+    <AuthShell>
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle>Connexion</CardTitle>
@@ -82,20 +83,20 @@ export function LoginPage() {
           </form>
         </CardContent>
         <CardFooter className="flex flex-col gap-1 text-sm text-slate-500 dark:text-slate-400">
-          <Link to="/mot-de-passe-oublie" className="hover:text-violet-600 dark:hover:text-violet-400">
+          <Link to="/mot-de-passe-oublie" className="hover:text-[var(--brand-strong)]">
             Mot de passe oublié ?
           </Link>
           <span>
             Pas encore de compte ?{' '}
             <Link
               to="/inscription"
-              className="font-medium text-violet-600 hover:underline dark:text-violet-400"
+              className="font-medium text-[var(--brand-strong)] hover:underline"
             >
               S’inscrire
             </Link>
           </span>
         </CardFooter>
       </Card>
-    </main>
+    </AuthShell>
   );
 }

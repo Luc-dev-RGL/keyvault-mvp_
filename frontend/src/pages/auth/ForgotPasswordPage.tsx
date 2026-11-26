@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { apiRequest } from '@/lib/api';
+import { AuthShell } from '@/components/layout/AuthShell';
 import { ApiError } from '@/lib/api';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -46,7 +47,7 @@ export function ForgotPasswordPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12 dark:bg-slate-950">
+    <AuthShell>
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle>Mot de passe oublié</CardTitle>
@@ -74,7 +75,7 @@ export function ForgotPasswordPage() {
               )}
               <Link
                 to="/connexion"
-                className="block text-center text-sm font-medium text-violet-600 hover:underline dark:text-violet-400"
+                className="block text-center text-sm font-medium text-[var(--brand-strong)] hover:underline"
               >
                 Retour à la connexion
               </Link>
@@ -101,11 +102,11 @@ export function ForgotPasswordPage() {
           )}
         </CardContent>
         <CardFooter className="text-sm text-slate-500 dark:text-slate-400">
-          <Link to="/connexion" className="hover:text-violet-600 dark:hover:text-violet-400">
+          <Link to="/connexion" className="hover:text-[var(--brand-strong)]">
             Retour à la connexion
           </Link>
         </CardFooter>
       </Card>
-    </main>
+    </AuthShell>
   );
 }

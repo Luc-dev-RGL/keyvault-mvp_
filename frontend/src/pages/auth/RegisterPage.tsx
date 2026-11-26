@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/auth-context';
+import { AuthShell } from '@/components/layout/AuthShell';
 import { ApiError } from '@/lib/api';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -48,7 +49,7 @@ export function RegisterPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12 dark:bg-slate-950">
+    <AuthShell>
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle>Créer un compte</CardTitle>
@@ -119,12 +120,12 @@ export function RegisterPage() {
           Déjà inscrit ?{' '}
           <Link
             to="/connexion"
-            className="ml-1 font-medium text-violet-600 hover:underline dark:text-violet-400"
+            className="ml-1 font-medium text-[var(--brand-strong)] hover:underline"
           >
             Se connecter
           </Link>
         </CardFooter>
       </Card>
-    </main>
+    </AuthShell>
   );
 }

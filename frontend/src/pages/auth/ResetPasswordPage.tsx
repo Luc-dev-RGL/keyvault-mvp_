@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiRequest, ApiError } from '@/lib/api';
+import { AuthShell } from '@/components/layout/AuthShell';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -49,7 +50,7 @@ export function ResetPasswordPage() {
 
   if (!token) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12 dark:bg-slate-950">
+      <AuthShell>
         <Card className="w-full max-w-md">
           <CardHeader>
             <CardTitle>Réinitialisation du mot de passe</CardTitle>
@@ -58,18 +59,18 @@ export function ResetPasswordPage() {
             <Alert variant="error">Lien invalide : jeton manquant.</Alert>
             <Link
               to="/mot-de-passe-oublie"
-              className="block text-center text-sm font-medium text-violet-600 hover:underline dark:text-violet-400"
+              className="block text-center text-sm font-medium text-[var(--brand-strong)] hover:underline"
             >
               Demander un nouveau lien
             </Link>
           </CardContent>
         </Card>
-      </main>
+      </AuthShell>
     );
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12 dark:bg-slate-950">
+    <AuthShell>
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle>Nouveau mot de passe</CardTitle>
@@ -112,6 +113,6 @@ export function ResetPasswordPage() {
           </form>
         </CardContent>
       </Card>
-    </main>
+    </AuthShell>
   );
 }

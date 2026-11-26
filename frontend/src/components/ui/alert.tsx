@@ -1,25 +1,40 @@
 import { type HTMLAttributes } from 'react';
+import { Icon } from '@/components/icons';
 
-type Variant = 'info' | 'success' | 'error';
+type Variant = 'info' | 'success' | 'error' | 'warning';
 
 const variantClasses: Record<Variant, string> = {
-  info: 'border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-200',
-  success:
-    'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200',
-  error:
-    'border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200',
+  info: 'border-[var(--brand-soft)] bg-[var(--brand-tint)] text-[var(--text)]',
+  success: 'border-[#a9dfa5] bg-[var(--green-tint)] text-[var(--text)] dark:border-[#3f6e3e]',
+  error: 'border-[var(--red-soft)] bg-[var(--red-tint)] text-[var(--text)]',
+  warning: 'border-[#e5cf88] bg-[var(--amber-tint)] text-[var(--text)] dark:border-[#66572d]',
+};
+
+const iconClasses: Record<Variant, string> = {
+  info: 'text-[var(--brand-strong)]',
+  success: 'text-[var(--green-text)]',
+  error: 'text-[var(--red-text)]',
+  warning: 'text-[var(--amber-text)]',
+};
+
+const icons: Record<Variant, 'info' | 'checkCircle' | 'warning' | 'warning'> = {
+  info: 'info', success: 'checkCircle', error: 'warning', warning: 'warning',
 };
 
 export function Alert({
   variant = 'info',
   className = '',
+  children,
   ...props
 }: HTMLAttributes<HTMLDivElement> & { variant?: Variant }) {
   return (
     <div
-      role="alert"
-      className={`rounded-lg border px-4 py-3 text-sm ${variantClasses[variant]} ${className}`}
+      role={variant === 'error' ? 'alert' : 'status'}
+      className={`flex items-start gap-2.5 rounded-lg border px-3.5 py-3 text-xs leading-5 ${variantClasses[variant]} ${className}`}
       {...props}
-    />
+    >
+      <Icon name={icons[variant]} className={`mt-0.5 h-4 w-4 shrink-0 ${iconClasses[variant]}`} />
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
   );
 }
